@@ -2,11 +2,14 @@ package org.primftpd.shizuku
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.primftpd.filesystem.PositionedFileOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
 
 class ShizukuFileIoTest {
     @Test
@@ -81,6 +84,33 @@ class ShizukuFileIoTest {
         file.writeBytes(byteArrayOf(1, 2, 3))
         ShizukuFileIo.create(file.path)
         assertArrayEquals(byteArrayOf(1, 2, 3), file.readBytes())
+    }
+
+    @Test
+    fun appendWritesAtEndInsteadOfTheRequestedOffset() = withFile { file ->
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        ShizukuFileIo.write(file.path, byteArrayOf(4, 5), 99, true)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5), file.readBytes())
+    }
+
+    @Test
+    fun writeOperationsDoNotRequireReadPermission() = withFile { file ->
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        val path = file.toPath()
+        assumeTrue("Requires POSIX file permissions", Files.getFileStore(path).supportsFileAttributeView("posix"))
+        val originalPermissions = Files.getPosixFilePermissions(path)
+        try {
+            Files.setPosixFilePermissions(path, setOf(PosixFilePermission.OWNER_WRITE))
+            assumeFalse("Requires a user without read permission", Files.isReadable(path))
+            ShizukuFileIo.create(file.path)
+            ShizukuFileIo.write(file.path, byteArrayOf(9), 1, false)
+            ShizukuFileIo.write(file.path, byteArrayOf(8), 0, true)
+            ShizukuFileIo.truncate(file.path)
+            ShizukuFileIo.write(file.path, byteArrayOf(7), 0, false)
+        } finally {
+            Files.setPosixFilePermissions(path, originalPermissions)
+        }
+        assertArrayEquals(byteArrayOf(7), file.readBytes())
     }
 
     @Test(expected = IOException::class)

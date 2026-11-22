@@ -3,6 +3,10 @@ package org.primftpd.shizuku
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.Paths
+import java.nio.file.StandardOpenOption
 
 object ShizukuFileIo {
     @JvmStatic
@@ -34,9 +38,15 @@ object ShizukuFileIo {
     fun write(path: String, data: ByteArray, offset: Long, append: Boolean) {
         require(offset >= 0)
         prepareParent(path)
-        RandomAccessFile(path, "rw").use { file ->
-            file.seek(if (append) file.length() else offset)
-            file.write(data)
+        val options = if (append) {
+            arrayOf(StandardOpenOption.WRITE, StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+        } else {
+            arrayOf(StandardOpenOption.WRITE, StandardOpenOption.CREATE)
+        }
+        FileChannel.open(Paths.get(path), *options).use { channel ->
+            if (!append) channel.position(offset)
+            val buffer = ByteBuffer.wrap(data)
+            while (buffer.hasRemaining()) channel.write(buffer)
         }
     }
 
@@ -44,14 +54,19 @@ object ShizukuFileIo {
     @Throws(IOException::class)
     fun create(path: String) {
         prepareParent(path)
-        RandomAccessFile(path, "rw").use { }
+        FileChannel.open(Paths.get(path), StandardOpenOption.WRITE, StandardOpenOption.CREATE).use { }
     }
 
     @JvmStatic
     @Throws(IOException::class)
     fun truncate(path: String) {
         prepareParent(path)
-        RandomAccessFile(path, "rw").use { it.setLength(0) }
+        FileChannel.open(
+            Paths.get(path),
+            StandardOpenOption.WRITE,
+            StandardOpenOption.CREATE,
+            StandardOpenOption.TRUNCATE_EXISTING,
+        ).use { }
     }
 
     private fun prepareParent(path: String) {
