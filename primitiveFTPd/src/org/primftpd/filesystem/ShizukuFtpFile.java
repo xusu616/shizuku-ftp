@@ -3,7 +3,10 @@ package org.primftpd.filesystem;
 import org.apache.ftpserver.ftplet.FtpFile;
 import org.apache.ftpserver.ftplet.User;
 import org.primftpd.shizuku.aidl.FileInfo;
+import org.primftpd.shizuku.aidl.FileOperationResult;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.List;
 
 public class ShizukuFtpFile extends ShizukuFile<FtpFile, ShizukuFtpFileSystemView> implements FtpFile {
@@ -43,5 +46,16 @@ public class ShizukuFtpFile extends ShizukuFile<FtpFile, ShizukuFtpFileSystemVie
     @Override
     public String getGroupName() {
         return user.getName();
+    }
+
+    @Override
+    public OutputStream createOutputStream(long offset) throws IOException {
+        if (offset == 0) {
+            FileOperationResult result = getFileSystemView().getServiceManager().truncateFile(absPath);
+            if (!result.isSuccess()) {
+                throw new IOException("Truncate failed: " + result.getErrorMessage());
+            }
+        }
+        return super.createOutputStream(offset);
     }
 }

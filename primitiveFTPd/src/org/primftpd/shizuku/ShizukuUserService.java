@@ -12,10 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -29,7 +26,7 @@ import java.util.List;
 public class ShizukuUserService extends IShizukuFileService.Stub {
 
     private static final String TAG = "ShizukuUserService";
-    private static final int SERVICE_VERSION = 1;
+    private static final int SERVICE_VERSION = 2;
 
     private final Logger logger = LoggerFactory.getLogger(getClass());
 
@@ -221,91 +218,44 @@ public class ShizukuUserService extends IShizukuFileService.Stub {
 
     @Override
     public byte[] readFile(String absolutePath, long offset, int length) {
-        Log.d(TAG, "[readFile] path=" + absolutePath + ", offset=" + offset + ", length=" + length);
-        
         try {
-            File file = new File(absolutePath);
-            if (!file.exists() || !file.isFile()) {
-                Log.w(TAG, "[readFile] File does not exist or is not a file: " + absolutePath);
-                return new byte[0];
-            }
-
-            long fileSize = file.length();
-            Log.d(TAG, "[readFile] File size: " + fileSize);
-
-            try (FileInputStream fis = new FileInputStream(file)) {
-                if (offset > 0) {
-                    long remaining = offset;
-                    while (remaining > 0) {
-                        long skipped = fis.skip(remaining);
-                        if (skipped <= 0) {
-                            Log.w(TAG, "[readFile] Unable to skip to offset " + offset + ", remaining " + remaining + " bytes");
-                            return new byte[0];
-                        }
-                        remaining -= skipped;
-                    }
-                    Log.d(TAG, "[readFile] Skipped " + offset + " bytes");
-                }
-                
-                int toRead = length > 0 ? Math.min(length, (int)(fileSize - offset)) 
-                                       : (int)(fileSize - offset);
-                
-                if (toRead <= 0) {
-                    Log.d(TAG, "[readFile] Nothing to read (toRead=" + toRead + ")");
-                    return new byte[0];
-                }
-                
-                Log.d(TAG, "[readFile] Reading " + toRead + " bytes");
-                byte[] buffer = new byte[toRead];
-                int bytesRead = fis.read(buffer);
-                
-                Log.d(TAG, "[readFile] Actually read " + bytesRead + " bytes");
-                
-                if (bytesRead < toRead) {
-                    byte[] result = new byte[bytesRead];
-                    System.arraycopy(buffer, 0, result, 0, bytesRead);
-                    return result;
-                }
-                return buffer;
-            }
-        } catch (Exception e) {
+            return ShizukuFileIo.read(absolutePath, offset, length);
+        } catch (IOException | IllegalArgumentException e) {
             Log.e(TAG, "[readFile] Failed for: " + absolutePath, e);
-            return new byte[0];
+            return null;
         }
     }
 
     @Override
     public FileOperationResult writeFile(String absolutePath, byte[] data, long offset, boolean append) {
-        Log.d(TAG, "[writeFile] path=" + absolutePath + ", dataSize=" + data.length + 
-                ", offset=" + offset + ", append=" + append);
-        
         try {
-            File file = new File(absolutePath);
-            File parent = file.getParentFile();
-            if (parent != null && !parent.exists()) {
-                Log.d(TAG, "[writeFile] Creating parent directories");
-                parent.mkdirs();
-            }
-
-            if (append) {
-                try (FileOutputStream fos = new FileOutputStream(file, true)) {
-                    fos.write(data);
-                }
-            } else if (offset > 0) {
-                try (RandomAccessFile raf = new RandomAccessFile(file, "rw")) {
-                    raf.seek(offset);
-                    raf.write(data);
-                }
-            } else {
-                try (FileOutputStream fos = new FileOutputStream(file, false)) {
-                    fos.write(data);
-                }
-            }
-            Log.d(TAG, "[writeFile] Success");
+            ShizukuFileIo.write(absolutePath, data, offset, append);
             return FileOperationResult.success();
-        } catch (Exception e) {
+        } catch (IOException | IllegalArgumentException e) {
             Log.e(TAG, "[writeFile] Failed for: " + absolutePath, e);
             return FileOperationResult.failure("writeFile failed: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public FileOperationResult createFile(String absolutePath) {
+        try {
+            ShizukuFileIo.create(absolutePath);
+            return FileOperationResult.success();
+        } catch (IOException e) {
+            Log.e(TAG, "[createFile] Failed for: " + absolutePath, e);
+            return FileOperationResult.failure("createFile failed: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public FileOperationResult truncateFile(String absolutePath) {
+        try {
+            ShizukuFileIo.truncate(absolutePath);
+            return FileOperationResult.success();
+        } catch (IOException e) {
+            Log.e(TAG, "[truncateFile] Failed for: " + absolutePath, e);
+            return FileOperationResult.failure("truncateFile failed: " + e.getMessage());
         }
     }
 

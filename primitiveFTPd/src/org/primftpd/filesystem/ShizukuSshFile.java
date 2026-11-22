@@ -45,9 +45,8 @@ public class ShizukuSshFile extends ShizukuFile<SshFile, ShizukuSshFileSystemVie
     @Override
     public void truncate() throws IOException {
         logger.info("truncate: path={}", absPath);
-        // Create empty file
         FileOperationResult result = getFileSystemView().getServiceManager()
-                .writeFile(absPath, new byte[0], 0, false);
+                .truncateFile(absPath);
         if (!result.isSuccess()) {
             throw new IOException("Truncate failed: " + result.getErrorMessage());
         }
@@ -57,7 +56,7 @@ public class ShizukuSshFile extends ShizukuFile<SshFile, ShizukuSshFileSystemVie
     public boolean create() throws IOException {
         logger.info("create: path={}", absPath);
         FileOperationResult result = getFileSystemView().getServiceManager()
-                .writeFile(absPath, new byte[0], 0, false);
+                .createFile(absPath);
         return result.isSuccess();
     }
 

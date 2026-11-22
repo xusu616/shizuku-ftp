@@ -170,8 +170,13 @@ abstract class ShizukuFile<TMina, TFileSystemView : AbstractFileSystemView>//Kot
         logger.info("[ShizukuFile] createOutputStream: path={}, offset={}", absPath, offset)
         postClientAction(ClientActionEvent.ClientAction.UPLOAD)
 
-        val flushRightAway = getPftpdService().prefsBean.isFlushRightAway
-        return ShizukuOutputStream(absPath, offset, flushRightAway)
+        val serviceManager = (fileSystemView as ShizukuFileSystemView<*, *>).serviceManager
+        val created = serviceManager.createFile(absPath)
+        if (!created.isSuccess) throw IOException("Create failed: ${created.errorMessage}")
+        return PositionedFileOutputStream(offset, getPftpdService().prefsBean.isFlushRightAway) { data, position ->
+            val result = serviceManager.writeFile(absPath, data, position, false)
+            if (!result.isSuccess) throw IOException("Write failed: ${result.errorMessage}")
+        }
     }
 
     @Throws(IOException::class)
@@ -253,82 +258,6 @@ abstract class ShizukuFile<TMina, TFileSystemView : AbstractFileSystemView>//Kot
     }
 
     /**
-     * OutputStream implementation for Shizuku file writing.
-     * Writes in fixed-size chunks to avoid buffering the entire file in memory.
-     */
-    private inner class ShizukuOutputStream(
-        private val path: String?,
-        private val offset: Long,
-        private val flushRightAway: Boolean
-    ) : OutputStream() {
-        private val buffer = ByteArray(CHUNK_SIZE)
-        private var bufferPos = 0
-        private var isFirstWrite = true
-
-        init {
-            logger.debug("[ShizukuOutputStream] Created: path={}, offset={}", path, offset)
-        }
-
-        @Throws(IOException::class)
-        override fun write(b: Int) {
-            if (bufferPos == buffer.size) flushBuffer()
-            buffer[bufferPos++] = b.toByte()
-            if (flushRightAway) flushBuffer()
-        }
-
-        @Throws(IOException::class)
-        override fun write(b: ByteArray, off: Int, len: Int) {
-            var remaining = len
-            var srcPos = off
-            while (remaining > 0) {
-                val space = buffer.size - bufferPos
-                val toCopy = minOf(remaining, space)
-                System.arraycopy(b, srcPos, buffer, bufferPos, toCopy)
-                bufferPos += toCopy
-                srcPos += toCopy
-                remaining -= toCopy
-                if (bufferPos == buffer.size) flushBuffer()
-            }
-            if (flushRightAway) flushBuffer()
-        }
-
-        @Throws(IOException::class)
-        override fun close() {
-            try {
-                flushBuffer()
-            } catch (e: Exception) {
-                logger.error("[ShizukuOutputStream] close failed for: $path", e)
-                throw IOException("Failed to write file", e)
-            } finally {
-                super.close()
-            }
-        }
-
-        @Throws(IOException::class)
-        private fun flushBuffer() {
-            if (bufferPos == 0) return
-            val data = buffer.copyOf(bufferPos)
-            logger.debug(
-                "[ShizukuOutputStream] flush: path={}, dataSize={}, firstWrite={}, offset={}",
-                path, data.size, isFirstWrite, offset
-            )
-
-            val serviceManager = (fileSystemView as? ShizukuFileSystemView<*, *>)?.serviceManager
-            val writeOffset = if (isFirstWrite) offset else 0
-            val result = serviceManager?.writeFile(path, data, writeOffset, !isFirstWrite)
-
-            if (result?.isSuccess != true) {
-                logger.error("[ShizukuOutputStream] Write failed: {}", result?.errorMessage)
-                throw IOException("Write failed: ${result?.errorMessage}")
-            }
-
-            bufferPos = 0
-            isFirstWrite = false
-            logger.debug("[ShizukuOutputStream] flush successful")
-        }
-    }
-
-    /**
      * InputStream implementation for Shizuku file reading
      */
     private inner class ShizukuInputStream(private val path: String?, private var position: Long) :
@@ -394,8 +323,9 @@ abstract class ShizukuFile<TMina, TFileSystemView : AbstractFileSystemView>//Kot
                     path, position, CHUNK_SIZE
                 )
 
-                val serviceManager = (fileSystemView as? ShizukuFileSystemView<*, *>)?.serviceManager
-                buffer = serviceManager?.readFile(path, position, CHUNK_SIZE)
+                val serviceManager = (fileSystemView as ShizukuFileSystemView<*, *>).serviceManager
+                buffer = serviceManager.readFile(path, position, CHUNK_SIZE)
+                    ?: throw IOException("Read failed for: $path at $position")
                 bufferPos = 0
 
                 logger.debug("[ShizukuInputStream] fillBuffer got {} bytes", buffer?.size ?: 0)

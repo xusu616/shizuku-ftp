@@ -67,7 +67,7 @@ public class ShizukuServiceManager {
         .daemon(false)
         .processNameSuffix("shizuku_file_service")
         .debuggable(debuggable)
-        .version(1);
+        .version(2);
         logger.info("=== ShizukuServiceManager created, package={}, debuggable={} ===",
                 this.context.getPackageName(), debuggable);
     }
@@ -249,14 +249,14 @@ public class ShizukuServiceManager {
 
     public byte[] readFile(String absolutePath, long offset, int length) {
         if (!ensureBound()) {
-            return new byte[0];
+            return null;
         }
 
         try {
             return service.readFile(absolutePath, offset, length);
         } catch (RemoteException e) {
             logger.error("=== readFile failed for: {} ===", absolutePath, e);
-            return new byte[0];
+            return null;
         }
     }
 
@@ -269,6 +269,26 @@ public class ShizukuServiceManager {
             return service.writeFile(absolutePath, data, offset, append);
         } catch (RemoteException e) {
             logger.error("=== writeFile failed for: {} ===", absolutePath, e);
+            return FileOperationResult.failure(e.getMessage());
+        }
+    }
+
+    public FileOperationResult createFile(String absolutePath) {
+        if (!ensureBound()) return FileOperationResult.failure("Service not bound");
+        try {
+            return service.createFile(absolutePath);
+        } catch (RemoteException e) {
+            logger.error("createFile failed for: {}", absolutePath, e);
+            return FileOperationResult.failure(e.getMessage());
+        }
+    }
+
+    public FileOperationResult truncateFile(String absolutePath) {
+        if (!ensureBound()) return FileOperationResult.failure("Service not bound");
+        try {
+            return service.truncateFile(absolutePath);
+        } catch (RemoteException e) {
+            logger.error("truncateFile failed for: {}", absolutePath, e);
             return FileOperationResult.failure(e.getMessage());
         }
     }

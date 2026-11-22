@@ -39,12 +39,12 @@ interface IShizukuFileService {
     FileOperationResult rename(String oldPath, String newPath);
 
     /**
-     * Read file content (returns byte array)
+     * Read a positive-length chunk. Empty means EOF; null means an I/O failure.
      */
     byte[] readFile(String absolutePath, long offset, int length);
 
     /**
-     * Write file content
+     * Write at the requested offset, or append. This operation does not truncate.
      */
     FileOperationResult writeFile(String absolutePath, in byte[] data, long offset, boolean append);
 
@@ -62,4 +62,8 @@ interface IShizukuFileService {
      * Destroy service (cleanup)
      */
     void destroy();
+
+    FileOperationResult createFile(String absolutePath);
+
+    FileOperationResult truncateFile(String absolutePath);
 }
