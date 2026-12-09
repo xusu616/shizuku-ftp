@@ -1,3 +1,5 @@
+>  **Click here to download release**： [https://gitlab.com/xusu616/shizuku-ftp/-/releases](https://gitlab.com/xusu616/shizuku-ftp/-/releases) 
+
 ~~I have never made app before...Maybe it will cost me a few month~~
 ~~Upgrade~~ 
 ~~Change it to material3~~
